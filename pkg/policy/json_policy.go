@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// MarshalJSON serializes the Policy using RFC3339 timestamps. UpdatedAt is
+// omitted when zero. All other fields follow the JSON tags declared on the
+// Policy struct.
 func (p Policy) MarshalJSON() ([]byte, error) {
 	type Alias Policy
 	return json.Marshal(&struct {
@@ -24,6 +27,9 @@ func (p Policy) MarshalJSON() ([]byte, error) {
 	})
 }
 
+// UnmarshalJSON decodes a Policy from its JSON representation, parsing
+// CreatedAt and UpdatedAt as RFC3339. It returns an error when CreatedAt is
+// missing or when either timestamp is not a valid RFC3339 string.
 func (p *Policy) UnmarshalJSON(data []byte) error {
 	type Alias Policy
 	aux := &struct {
@@ -58,18 +64,23 @@ func (p *Policy) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// FromJSON parses a single Policy from its JSON representation.
 func FromJSON(jsonStr string) (Policy, error) {
 	var p Policy
 	err := json.Unmarshal([]byte(jsonStr), &p)
 	return p, err
 }
 
+// FromJSONArray parses a plain JSON array of policies (i.e. `[ {...}, {...} ]`).
+// To parse the object form `{"policies": [...]}`, use [FromJSONList] from
+// json_list.go.
 func FromJSONArray(jsonStr string) ([]Policy, error) {
 	var p []Policy
 	err := json.Unmarshal([]byte(jsonStr), &p)
 	return p, err
 }
 
+// ToJSON returns the compact JSON representation of the Policy.
 func (p Policy) ToJSON() (string, error) {
 	bytes, err := json.Marshal(p)
 	if err != nil {
@@ -78,6 +89,8 @@ func (p Policy) ToJSON() (string, error) {
 	return string(bytes), nil
 }
 
+// ToJSONIndent returns the indented (two-space) JSON representation of the
+// Policy, suitable for human consumption.
 func (p Policy) ToJSONIndent() (string, error) {
 	bytes, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {

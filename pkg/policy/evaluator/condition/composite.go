@@ -4,7 +4,13 @@ import (
 	"github.com/CarlosHe/go-policy-management/pkg/policy"
 )
 
-// Composite dispatches condition evaluation to the operator-specific evaluator.
+// Composite is the default [Evaluator] implementation. It dispatches each
+// incoming [policy.Condition] to the operator-specific evaluator
+// ([StringEvaluator], [NumericEvaluator], [DateEvaluator], [BoolEvaluator])
+// based on the [policy.ConditionOperator] stored in the condition.
+//
+// Unknown operators, missing context keys and type mismatches resolve to
+// false — evaluation never panics on bad input.
 type Composite struct {
 	stringEvaluator  *StringEvaluator
 	numericEvaluator *NumericEvaluator
@@ -12,7 +18,8 @@ type Composite struct {
 	boolEvaluator    *BoolEvaluator
 }
 
-// NewComposite builds a Composite wired with the default operator evaluators.
+// NewComposite builds a [Composite] wired with the default operator
+// evaluators and a [RegexMatcher] for StringLike / StringNotLike.
 func NewComposite() *Composite {
 	patternMatcher := NewRegexMatcher()
 	return &Composite{
@@ -23,6 +30,9 @@ func NewComposite() *Composite {
 	}
 }
 
+// Evaluate dispatches condition to the operator-specific evaluator. It
+// returns false when the context does not carry the condition key or when
+// the operator is not recognized.
 func (e *Composite) Evaluate(condition policy.Condition, context map[string]interface{}) bool {
 	key := string(condition.Key)
 	contextValue, exists := context[key]

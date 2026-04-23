@@ -7,15 +7,26 @@ import (
 	"github.com/CarlosHe/go-policy-management/pkg/policy"
 )
 
-// matcher traverses policies/statements and returns the evaluation Result.
+// matcher walks the policy set, decides which statements apply to the
+// incoming Request and produces the evaluation Result.
+//
+// It is kept unexported on purpose: callers interact with the evaluator
+// through [Engine], and matcher is an implementation detail that can evolve
+// without breaking the public API.
 type matcher struct {
 	conditionProvider ConditionProvider
 }
 
+// newMatcher builds a matcher backed by the given ConditionProvider.
 func newMatcher(conditionProvider ConditionProvider) *matcher {
 	return &matcher{conditionProvider: conditionProvider}
 }
 
+// match returns the evaluation [Result] of req against the given policy set.
+//
+// The walk follows IAM-like semantics: Deny short-circuits, Allow keeps
+// scanning so that a later Deny can still override it, and the default
+// outcome is Deny.
 func (m *matcher) match(req Request, policies []policy.Policy) Result {
 	result := Result{
 		Allowed:     false,
@@ -45,6 +56,9 @@ func (m *matcher) match(req Request, policies []policy.Policy) Result {
 	return result
 }
 
+// matchStatement reports whether statement applies to req. A Statement
+// applies when at least one Action and at least one Resource match (through
+// the configured pattern matcher) and every Condition evaluates to true.
 func (m *matcher) matchStatement(req Request, statement policy.Statement) bool {
 	actionMatched := false
 	for _, action := range statement.Actions {

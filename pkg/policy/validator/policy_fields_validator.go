@@ -6,12 +6,26 @@ import (
 	"github.com/CarlosHe/go-policy-management/pkg/policy"
 )
 
+// PolicyFieldsValidator checks the top-level fields of a [policy.Policy]:
+// ID, Name, Version, CreatedAt and the size of the Statements slice. The
+// thresholds are configurable so that services with different SLAs can
+// reuse the same rule object.
 type PolicyFieldsValidator struct {
-	RequireID     bool
-	RequireName   bool
+	// RequireID toggles validation of the policy ID. Default: true.
+	RequireID bool
+
+	// RequireName toggles validation of the policy Name. Default: true.
+	RequireName bool
+
+	// MaxStatements is the inclusive upper bound on the number of
+	// statements a policy may carry. A value of 0 disables the check.
+	// Default: 100.
 	MaxStatements int
 }
 
+// NewPolicyFieldsValidator returns a [PolicyFieldsValidator] pre-configured
+// with conservative defaults (ID required, Name required, up to 100
+// statements).
 func NewPolicyFieldsValidator() *PolicyFieldsValidator {
 	return &PolicyFieldsValidator{
 		RequireID:     true,
@@ -20,6 +34,8 @@ func NewPolicyFieldsValidator() *PolicyFieldsValidator {
 	}
 }
 
+// ValidateFields inspects the top-level fields of policy and returns one
+// [ValidationError] for each problem found.
 func (v *PolicyFieldsValidator) ValidateFields(policy policy.Policy) []ValidationError {
 	var errors []ValidationError
 
