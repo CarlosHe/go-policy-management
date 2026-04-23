@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 
 	"github.com/CarlosHe/go-policy-management/pkg/policy"
 	"github.com/CarlosHe/go-policy-management/pkg/policy/evaluator"
@@ -13,25 +14,38 @@ func main() {
 	validatorFactory := factory.NewValidatorFactory()
 	evaluatorFactory := factory.NewEvaluatorFactory()
 
-	readOnlyPolicy := policyFactory.CreatePolicy(
+	readStatement, err := policyFactory.CreateStatement(
+		"s-1",
+		policy.Allow,
+		[]policy.Action{"read", "list", "get"},
+		[]policy.Resource{"resource:*"},
+	)
+	if err != nil {
+		log.Fatalf("failed to create read statement: %v", err)
+	}
+
+	writeDenyStatement, err := policyFactory.CreateStatement(
+		"s-2",
+		policy.Deny,
+		[]policy.Action{"write", "update", "delete", "create"},
+		[]policy.Resource{"resource:*"},
+	)
+	if err != nil {
+		log.Fatalf("failed to create deny statement: %v", err)
+	}
+
+	readOnlyPolicy, err := policyFactory.CreatePolicy(
 		"p-1234",
 		"ReadOnlyAccess",
-		policyFactory.CreateStatement(
-			"s-1",
-			policy.Allow,
-			[]policy.Action{"read", "list", "get"},
-			[]policy.Resource{"resource:*"},
-		),
-		policyFactory.CreateStatement(
-			"s-2",
-			policy.Deny,
-			[]policy.Action{"write", "update", "delete", "create"},
-			[]policy.Resource{"resource:*"},
-		),
+		readStatement,
+		writeDenyStatement,
 	)
+	if err != nil {
+		log.Fatalf("failed to create policy: %v", err)
+	}
 
-	validator := validatorFactory.CreatePolicyValidator()
-	errors := validator.Validate(readOnlyPolicy)
+	policyValidator := validatorFactory.CreatePolicyValidator()
+	errors := policyValidator.Validate(readOnlyPolicy)
 	if len(errors) > 0 {
 		fmt.Println("Validation errors:")
 		for _, err := range errors {

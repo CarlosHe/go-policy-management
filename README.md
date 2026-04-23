@@ -30,34 +30,49 @@ package main
 
 import (
     "fmt"
-    "time"
-    
+    "log"
+
     "github.com/CarlosHe/go-policy-management/pkg/policy"
     "github.com/CarlosHe/go-policy-management/pkg/policy/factory"
 )
 
 func main() {
-    // Create factories
+    // Create factory
     policyFactory := factory.NewPolicyFactory()
-    
-    // Create a read-only policy
-    readOnlyPolicy := policyFactory.CreatePolicy(
+
+    // Create statements (fail-fast: validates inputs and returns an error on
+    // invalid data).
+    allowStmt, err := policyFactory.CreateStatement(
+        "s-1",
+        policy.Allow,
+        []policy.Action{"read", "list", "get"},
+        []policy.Resource{"resource:*"},
+    )
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    denyStmt, err := policyFactory.CreateStatement(
+        "s-2",
+        policy.Deny,
+        []policy.Action{"write", "update", "delete", "create"},
+        []policy.Resource{"resource:*"},
+    )
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    // Create the policy.
+    readOnlyPolicy, err := policyFactory.CreatePolicy(
         "p-1234",
         "ReadOnlyAccess",
-        policyFactory.CreateStatement(
-            "s-1",
-            policy.Allow,
-            []policy.Action{"read", "list", "get"},
-            []policy.Resource{"resource:*"},
-        ),
-        policyFactory.CreateStatement(
-            "s-2",
-            policy.Deny,
-            []policy.Action{"write", "update", "delete", "create"},
-            []policy.Resource{"resource:*"},
-        ),
+        allowStmt,
+        denyStmt,
     )
-    
+    if err != nil {
+        log.Fatal(err)
+    }
+
     fmt.Printf("Created policy: %s\n", readOnlyPolicy.Name)
 }
 ```
@@ -80,20 +95,17 @@ func main() {
     validatorFactory := factory.NewValidatorFactory()
     
     // Create a policy
-    myPolicy := policyFactory.CreatePolicy(
-        "p-1234",
-        "MyPolicy",
-        policyFactory.CreateStatement(
-            "s-1",
-            policy.Allow,
-            []policy.Action{"read"},
-            []policy.Resource{"resource:user:*"},
-        ),
+    stmt, _ := policyFactory.CreateStatement(
+        "s-1",
+        policy.Allow,
+        []policy.Action{"read"},
+        []policy.Resource{"resource:user:*"},
     )
-    
+    myPolicy, _ := policyFactory.CreatePolicy("p-1234", "MyPolicy", stmt)
+
     // Validate the policy
-    validator := validatorFactory.CreatePolicyValidator()
-    errors := validator.Validate(myPolicy)
+    policyValidator := validatorFactory.CreatePolicyValidator()
+    errors := policyValidator.Validate(myPolicy)
     
     if len(errors) > 0 {
         fmt.Println("Validation errors:")
@@ -126,17 +138,14 @@ func main() {
     evaluatorFactory := factory.NewEvaluatorFactory()
     
     // Create a policy
-    readOnlyPolicy := policyFactory.CreatePolicy(
-        "p-1234",
-        "ReadOnlyAccess",
-        policyFactory.CreateStatement(
-            "s-1",
-            policy.Allow,
-            []policy.Action{"read"},
-            []policy.Resource{"resource:*"},
-        ),
+    stmt, _ := policyFactory.CreateStatement(
+        "s-1",
+        policy.Allow,
+        []policy.Action{"read"},
+        []policy.Resource{"resource:*"},
     )
-    
+    readOnlyPolicy, _ := policyFactory.CreatePolicy("p-1234", "ReadOnlyAccess", stmt)
+
     // Create a policy evaluator
     eval := evaluatorFactory.CreatePolicyEvaluator(readOnlyPolicy)
     
@@ -172,16 +181,13 @@ import (
 func main() {
     // Create a policy
     policyFactory := factory.NewPolicyFactory()
-    myPolicy := policyFactory.CreatePolicy(
-        "p-1234",
-        "MyPolicy",
-        policyFactory.CreateStatement(
-            "s-1",
-            policy.Allow,
-            []policy.Action{"read"},
-            []policy.Resource{"resource:*"},
-        ),
+    stmt, _ := policyFactory.CreateStatement(
+        "s-1",
+        policy.Allow,
+        []policy.Action{"read"},
+        []policy.Resource{"resource:*"},
     )
+    myPolicy, _ := policyFactory.CreatePolicy("p-1234", "MyPolicy", stmt)
     
     // Convert policy to JSON
     jsonStr, err := myPolicy.ToJSON()
@@ -223,41 +229,29 @@ func main() {
 
 ```go
 // Creating a policy with conditions
-adminPolicy := policyFactory.CreatePolicy(
-    "p-admin",
-    "AdminAccess",
-    policyFactory.CreateStatement(
-        "s-1",
-        policy.Allow,
-        []policy.Action{"*"},
-        []policy.Resource{"*"},
-    ),
+adminStmt, _ := policyFactory.CreateStatement(
+    "s-1",
+    policy.Allow,
+    []policy.Action{"*"},
+    []policy.Resource{"*"},
 )
-
-// Add conditions to the statement
-adminPolicy.Statements[0].Conditions = []policy.Condition{
+adminStmt.Conditions = []policy.Condition{
     {
         Operator: policy.StringEquals,
         Key:      "user.role",
         Value:    "admin",
     },
 }
+adminPolicy, _ := policyFactory.CreatePolicy("p-admin", "AdminAccess", adminStmt)
 ```
 
 ### Custom Factories
 
-You can create custom factories by implementing the interfaces:
-
-```go
-// Example of a custom condition factory
-type MyConditionFactory struct {
-    factory.DefaultConditionFactory
-}
-
-func (f *MyConditionFactory) CreatePatternMatcher() condition.PatternMatcher {
-    return &MyCustomPatternMatcher{}
-}
-```
+All factories expose interfaces (`factory.PolicyFactory`, `factory.ValidatorFactory`,
+`factory.EvaluatorFactory`, `factory.ConditionFactory`), so you can swap the
+built-in implementations with your own. The `evaluator.ConditionProvider`
+interface lets you plug custom condition evaluators and pattern matchers
+into the evaluation pipeline without forking the library.
 
 ### Loading Policies from Storage
 
@@ -305,6 +299,16 @@ For more examples, check the `examples/` directory in this repository, including
 - JSON serialization and deserialization
 - Custom condition implementations
 - Role-based access control
+
+## Error Handling
+
+The library exposes a single typed error, `policy.Error`, with three codes:
+
+- `policy.ErrCodeInvalidArgument` — invalid inputs to constructors/factories
+- `policy.ErrCodeInvariantViolation` — domain invariants broken
+- `policy.ErrCodeNotFound` — requested entity not found
+
+Use `errors.Is` / `errors.As` to inspect wrapped errors and branch on `Code`.
 
 ## Contributing
 

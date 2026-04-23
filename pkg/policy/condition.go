@@ -1,20 +1,5 @@
 package policy
 
-import (
-	"time"
-)
-
-type Action string
-
-type Resource string
-
-type Effect string
-
-const (
-	Allow Effect = "Allow"
-	Deny  Effect = "Deny"
-)
-
 type ConditionOperator string
 
 const (
@@ -52,24 +37,15 @@ type Condition struct {
 	Value    ConditionValue    `json:"value"`
 }
 
-type Statement struct {
-	ID         string      `json:"id,omitempty"`
-	Effect     Effect      `json:"effect"`
-	Actions    []Action    `json:"actions"`
-	Resources  []Resource  `json:"resources"`
-	Conditions []Condition `json:"conditions,omitempty"`
+func NewCondition(operator ConditionOperator, key ConditionKey, value ConditionValue) (Condition, error) {
+	if operator == "" {
+		return Condition{}, NewError(ErrCodeInvalidArgument, "condition operator is required")
+	}
+	if key == "" {
+		return Condition{}, NewError(ErrCodeInvalidArgument, "condition key is required")
+	}
+	if value == nil {
+		return Condition{}, NewError(ErrCodeInvalidArgument, "condition value cannot be nil")
+	}
+	return Condition{Operator: operator, Key: key, Value: value}, nil
 }
-
-type Policy struct {
-	Version     string      `json:"version"`
-	ID          string      `json:"id"`
-	Name        string      `json:"name"`
-	Description string      `json:"description,omitempty"`
-	Statements  []Statement `json:"statements"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at,omitempty"`
-}
-
-const (
-	PolicyVersion = "2023-01-01"
-)

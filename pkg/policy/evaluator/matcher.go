@@ -7,20 +7,19 @@ import (
 	"github.com/CarlosHe/go-policy-management/pkg/policy"
 )
 
-type PolicyMatcher struct {
-	conditionProvider IConditionProvider
+// matcher traverses policies/statements and returns the evaluation Result.
+type matcher struct {
+	conditionProvider ConditionProvider
 }
 
-func NewPolicyMatcher(conditionProvider IConditionProvider) *PolicyMatcher {
-	return &PolicyMatcher{
-		conditionProvider: conditionProvider,
-	}
+func newMatcher(conditionProvider ConditionProvider) *matcher {
+	return &matcher{conditionProvider: conditionProvider}
 }
 
-func (m *PolicyMatcher) MatchPolicy(req Request, policies []policy.Policy) Result {
+func (m *matcher) match(req Request, policies []policy.Policy) Result {
 	result := Result{
 		Allowed:     false,
-		EvaluatedAt: time.Now(),
+		EvaluatedAt: time.Now().UTC(),
 	}
 	if len(policies) == 0 {
 		result.Reason = "No policies defined"
@@ -28,7 +27,7 @@ func (m *PolicyMatcher) MatchPolicy(req Request, policies []policy.Policy) Resul
 	}
 	for _, p := range policies {
 		for _, statement := range p.Statements {
-			if m.matchStatement(req, statement, p.ID) {
+			if m.matchStatement(req, statement) {
 				if statement.Effect == policy.Allow {
 					result.Allowed = true
 					result.Reason = fmt.Sprintf("Allowed by policy %s, statement %s", p.ID, statement.ID)
@@ -46,7 +45,7 @@ func (m *PolicyMatcher) MatchPolicy(req Request, policies []policy.Policy) Resul
 	return result
 }
 
-func (m *PolicyMatcher) matchStatement(req Request, statement policy.Statement, policyID string) bool {
+func (m *matcher) matchStatement(req Request, statement policy.Statement) bool {
 	actionMatched := false
 	for _, action := range statement.Actions {
 		if m.conditionProvider.GetPatternMatcher().MatchesPattern(string(req.Action), string(action)) {

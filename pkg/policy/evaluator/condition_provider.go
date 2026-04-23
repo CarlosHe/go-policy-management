@@ -4,7 +4,9 @@ import (
 	"github.com/CarlosHe/go-policy-management/pkg/policy/evaluator/condition"
 )
 
-type IConditionProvider interface {
+// ConditionProvider exposes the condition evaluator and pattern matcher used
+// during policy evaluation.
+type ConditionProvider interface {
 	GetEvaluator() condition.Evaluator
 	GetPatternMatcher() condition.PatternMatcher
 }

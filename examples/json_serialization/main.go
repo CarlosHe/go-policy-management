@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/CarlosHe/go-policy-management/pkg/policy"
@@ -14,23 +15,34 @@ func main() {
 
 	policyFactory := factory.NewPolicyFactory()
 
-	readPolicy := policyFactory.CreatePolicy(
+	readStatement, err := policyFactory.CreateStatement(
+		"s-1",
+		policy.Allow,
+		[]policy.Action{"read", "list"},
+		[]policy.Resource{"resource:document:*"},
+	)
+	if err != nil {
+		log.Fatalf("failed to create read statement: %v", err)
+	}
+
+	readPolicy, err := policyFactory.CreatePolicy(
 		"p-read-001",
 		"ReadOnlyAccess",
-		policyFactory.CreateStatement(
-			"s-1",
-			policy.Allow,
-			[]policy.Action{"read", "list"},
-			[]policy.Resource{"resource:document:*"},
-		),
+		readStatement,
 	)
+	if err != nil {
+		log.Fatalf("failed to create read policy: %v", err)
+	}
 
-	adminStatement := policyFactory.CreateStatement(
+	adminStatement, err := policyFactory.CreateStatement(
 		"s-1",
 		policy.Allow,
 		[]policy.Action{"*"},
 		[]policy.Resource{"*"},
 	)
+	if err != nil {
+		log.Fatalf("failed to create admin statement: %v", err)
+	}
 
 	adminStatement.Conditions = []policy.Condition{
 		{
@@ -40,11 +52,14 @@ func main() {
 		},
 	}
 
-	adminPolicy := policyFactory.CreatePolicy(
+	adminPolicy, err := policyFactory.CreatePolicy(
 		"p-admin-001",
 		"AdminAccess",
 		adminStatement,
 	)
+	if err != nil {
+		log.Fatalf("failed to create admin policy: %v", err)
+	}
 
 	fmt.Println("\n=== Policy to JSON ===")
 	readPolicyJSON, err := readPolicy.ToJSONIndent()
@@ -109,20 +124,6 @@ func main() {
 					}
 				],
 				"created_at": "2023-05-11T10:00:00Z"
-			},
-			{
-				"version": "2023-01-01",
-				"id": "p-json-002",
-				"name": "JSONPolicy2",
-				"statements": [
-					{
-						"id": "s-1",
-						"effect": "Deny",
-						"actions": ["delete"],
-						"resources": ["resource:json:sensitive/*"]
-					}
-				],
-				"created_at": "2023-05-11T11:00:00Z"
 			}
 		]
 	}`
@@ -134,29 +135,13 @@ func main() {
 	}
 
 	fmt.Printf("Policies loaded from JSON: %d\n", len(jsonPolicies))
-	for i, p := range jsonPolicies {
-		fmt.Printf("  Policy %d: %s (%s)\n", i+1, p.Name, p.ID)
-	}
-
-	fmt.Println("\n=== Demonstration: Policy Loading Workflow ===")
-	fmt.Println("1. Load policies from a JSON file (simulated)")
-	fmt.Println("2. Validate each policy before using")
-	fmt.Println("3. Create an evaluator with the loaded policies")
-
-	jsonContent := jsonListStr
-
-	loadedPolicies, err := policy.FromJSONList(jsonContent)
-	if err != nil {
-		fmt.Printf("Error loading policies: %v\n", err)
-		return
-	}
 
 	validatorFactory := factory.NewValidatorFactory()
-	validator := validatorFactory.CreatePolicyValidator()
+	policyValidator := validatorFactory.CreatePolicyValidator()
 
 	var validPolicies []policy.Policy
-	for i, p := range loadedPolicies {
-		errors := validator.Validate(p)
+	for i, p := range jsonPolicies {
+		errors := policyValidator.Validate(p)
 		if len(errors) > 0 {
 			fmt.Printf("Policy %d (%s) invalid:\n", i+1, p.ID)
 			for _, err := range errors {
@@ -167,12 +152,10 @@ func main() {
 		validPolicies = append(validPolicies, p)
 	}
 
-	fmt.Printf("Valid policies: %d/%d\n", len(validPolicies), len(loadedPolicies))
+	fmt.Printf("Valid policies: %d/%d\n", len(validPolicies), len(jsonPolicies))
 
 	evaluatorFactory := factory.NewEvaluatorFactory()
 	eval := evaluatorFactory.CreatePolicyEvaluator(validPolicies...)
-
-	fmt.Println("Evaluator successfully created with policies loaded from JSON!")
 
 	request := evaluator.Request{
 		Principal: "user-123",
